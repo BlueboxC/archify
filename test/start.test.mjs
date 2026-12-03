@@ -8,6 +8,11 @@ test('unified start documents standalone output and rejects a map without archit
   assert.equal(help.status, 0);
   assert.match(help.stdout, /archify start/);
   assert.match(help.stdout, /\[--out/);
+  assert.match(help.stdout, /\[--pr <URL-or-number> \[--repository OWNER\/REPO\] \[--scope path\]\]/);
+  assert.match(help.stdout, /\[--config file\]/);
+  const missingRepo = spawnSync(process.execPath, [cli, 'start'], { encoding: 'utf8' });
+  assert.equal(missingRepo.status, 0);
+  assert.match(missingRepo.stdout, /\[--pr <URL-or-number> \[--repository OWNER\/REPO\] \[--scope path\]\]/);
   const invalid = spawnSync(process.execPath, [cli, 'start', '.', '--map', 'map.json'], { encoding: 'utf8' });
   assert.equal(invalid.status, 2);
   assert.doesNotMatch(invalid.stderr, /at parseArgs|at startAnalysisView/);
