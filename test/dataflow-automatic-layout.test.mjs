@@ -497,7 +497,12 @@ for (const [name, mutate, expectedSha256] of [
       .replace(/ data-animation="trace"/g, '')
       .replace(/ data-motion-choreography="stream"/g, '')
       .replace(/ data-animate="(?:node|edge)" style="--step:[^"]*"/g, '');
-    assert.equal(crypto.createHash('sha256').update(svg).digest('hex'), expectedSha256);
+    const changed = svg.replace(
+      /(<rect[^>]*data-composition-frame-kind="stage"[^>]*\/>\s*<text[^>]*class=")t-primary(")/g,
+      '$1t-dim$2',
+    );
+    assert.notEqual(changed, svg, 'stage headings use the primary ink');
+    assert.equal(crypto.createHash('sha256').update(changed).digest('hex'), expectedSha256);
   });
 }
 

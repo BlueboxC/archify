@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ChromeVisualBrowser, findChrome } from '../archify/bin/visual-check.mjs';
+import { loadViewerStyles, resolveThemeVariables } from '../archify/renderers/shared/svg-bake.mjs';
 
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'archify');
 const chrome = process.env.ARCHIFY_CHROME ? findChrome() : null;
@@ -102,6 +103,41 @@ test('Export cleanup preserves canonical artifacts and live interaction state', 
     records.push({ label, ...observation });
     return text;
   }
+
+
+  await t.test('stage and lane headings resolve primary ink in the SVG export theme', async () => {
+    const rules = loadViewerStyles().rules;
+    for (const [mode, kind] of [['dataflow', 'stage'], ['workflow', 'lane']]) {
+      for (const theme of ['light', 'dark']) {
+        await load(files[mode], theme === 'light' ? 'dark' : 'light');
+        const text = await exported(`heading-${mode}-${theme}`, '', `svg-${theme}`);
+        const rendered = await evaluate(`(async () => {
+          const frame = document.createElement('iframe');
+          frame.setAttribute('aria-hidden', 'true');
+          frame.style.cssText = 'position:fixed;left:-10000px;width:320px;height:180px;border:0';
+          document.body.appendChild(frame);
+          try {
+            await new Promise((resolve, reject) => {
+              frame.onload = resolve;
+              frame.onerror = reject;
+              frame.srcdoc = '<!doctype html>' +
+                ${JSON.stringify(text)}.replace(/^<\\?xml[^>]*>\\s*/, '');
+            });
+            const svg = frame.contentDocument.querySelector('svg');
+            const heading = svg.querySelector('[data-composition-frame-kind="' + ${JSON.stringify(kind)} + '"] + text');
+            if (!heading) throw new Error('The rendered frame heading is missing');
+            const canvas = document.createElement('canvas').getContext('2d');
+            canvas.fillStyle = frame.contentWindow.getComputedStyle(heading).fill;
+            return { preset: svg.dataset.preset, theme: svg.dataset.theme, ink: canvas.fillStyle };
+          } finally {
+            frame.remove();
+          }
+        })()`, true);
+        assert.equal(rendered.theme, theme);
+        assert.equal(rendered.ink, resolveThemeVariables(rules, { theme, preset: rendered.preset }).get('--text'));
+      }
+    }
+  });
 
   await t.test('five modes export standalone SVG in both themes and reduced motion', async () => {
     for (const [mode, file] of Object.entries(files)) {
