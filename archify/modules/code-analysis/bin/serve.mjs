@@ -36,20 +36,43 @@ const TASK_BODY_LIMIT = 16 * 1024;
 
 // Runs one analysis in a child process and resolves with its receipt.
 // Failures come back as the worker's structured diagnostics.
-export function runWorker(options) {
+export function runWorker(options, spawnWorker = spawn) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [worker], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let stdout = '', stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    const child = spawnWorker(process.execPath, [worker], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '', partial = '', fatal = '';
+    const tail = [];
+    const record = line => {
+      if (!line.trim()) return;
+      const sample = line.slice(0, 1024);
+      if (!fatal && sample.includes('FATAL ERROR:')) fatal = sample;
+      tail.push(sample);
+      if (tail.length > 3) tail.shift();
+    };
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', chunk => {
+      const lines = (partial + chunk).split(/\r?\n/);
+      partial = lines.pop().slice(0, 1024);
+      for (const line of lines) record(line);
+    });
     child.on('error', reject);
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       let message = null;
       try { message = JSON.parse(stdout.trim().split('\n').pop()); } catch { /* no JSON line */ }
       if (message && message.status !== 'error' && code === 0) return resolve(message);
-      if (message && message.diagnostics) return reject(new DiagnosticError(message.diagnostics.map((d) => d.message).join('\n'), message.diagnostics));
-      reject(new Error(`analysis process exited with ${code}: ${(stderr || stdout).trim().split('\n').slice(-3).join(' ')}`));
+      if (message?.diagnostics) return reject(new DiagnosticError(message.diagnostics.map(d => d.message).join('\n'), message.diagnostics));
+      record(partial);
+      const heapLimit = /heap out of memory|heap limit/i.test(fatal);
+      const reason = fatal || tail.join(' ') || stdout.trim().slice(-1024);
+      const exit = signal ? `signal ${signal}` : `exit code ${code}`;
+      const detail = `Code Analysis worker stopped (${exit})${reason ? ': ' + reason : ''}.`;
+      reject(new DiagnosticError(detail, [{
+        code: heapLimit ? 'analysis/worker-heap-limit' : 'analysis/worker-exited',
+        severity: 'error', message: detail, subject: {},
+        evidence: { exitCode: code, signal },
+        supportedFixes: heapLimit ? ['narrow the include patterns in the --config file and retry'] : [],
+      }]));
     });
+    child.stdin.on('error', error => { if (error.code !== 'EPIPE') reject(error); });
     child.stdin.end(JSON.stringify(options));
   });
 }

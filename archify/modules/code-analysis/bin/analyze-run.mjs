@@ -15,7 +15,11 @@ process.stdin.on('end', () => {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     const diagnostics = error instanceof DiagnosticError ? error.diagnostics
-      : [{ code: 'internal/unclassified', severity: 'error', message: error.message, subject: {}, evidence: {}, supportedFixes: [] }];
+      : error instanceof RangeError && error.message === 'Invalid string length'
+        ? [{ code: 'analysis/string-limit', severity: 'error',
+          message: 'Code Analysis exceeded the JavaScript string limit while building the report.',
+          subject: {}, evidence: {}, supportedFixes: ['narrow the include patterns in the --config file and retry'] }]
+        : [{ code: 'internal/unclassified', severity: 'error', message: error.message, subject: {}, evidence: {}, supportedFixes: [] }];
     process.stdout.write(`${JSON.stringify({ status: 'error', diagnostics })}\n`);
     process.exitCode = 1;
   }

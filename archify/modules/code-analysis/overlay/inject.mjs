@@ -371,6 +371,9 @@ function aggregate(edges, side, owner, owners) {
 // partial-init proof), captured by the extractor, so the
 // page can show the cited line with the whole file around it to scroll
 // through. Include listed component files as well as cited evidence files.
+// Inline capture is copied into JSON and escaped again before assembling the page.
+// Bound that work separately from the retained raw facts.
+const INLINE_SOURCE_LIMIT = 64 * 1024 * 1024;
 function collectSnippets(findings, sourceRoot, components, facts, externalEvidence = [], pullRequest = null) {
   const captured = new Map([...externalEvidence, ...(facts?.files || [])].filter(f => typeof f.sourceText === 'string').map(f => [f.path, f.sourceText]));
   const wanted = new Set(components.flatMap((c) => (c.fileList || []).map((f) => f.path)));
@@ -384,6 +387,7 @@ function collectSnippets(findings, sourceRoot, components, facts, externalEviden
     for (const location of f.external?.locations || []) if (location.file) wanted.add(location.file);
   }
   const out = {};
+  let estimatedCodeUnits = 0;
   for (const file of [...wanted].sort()) {
     let text = captured.get(file);
     // New working-tree facts must never fall back to mutable source files.
@@ -397,6 +401,18 @@ function collectSnippets(findings, sourceRoot, components, facts, externalEviden
         text = fs.readFileSync(target, 'utf8');
       } catch { continue; }
     }
+    // Count without allocating an escaped copy. CR/LF and JSON escapes use
+    // at most six code units per character, including line-array overhead.
+    estimatedCodeUnits += text.length + 3;
+    for (const _ of text.matchAll(/[<"\\\u0000-\u001f\u2028\u2029]/g)) {
+      estimatedCodeUnits += 5;
+      if (estimatedCodeUnits > INLINE_SOURCE_LIMIT) break;
+    }
+    if (estimatedCodeUnits > INLINE_SOURCE_LIMIT) fail('analysis/inline-source-limit',
+      `Code Analysis exceeded the inline source budget while collecting ${wanted.size} selected files.`, {
+        evidence: { files: wanted.size, estimatedCodeUnits, limitCodeUnits: INLINE_SOURCE_LIMIT },
+        supportedFixes: ['narrow the include patterns in the --config file and retry'],
+      });
     const lines = text.split(/\r?\n/);
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     out[file] = { total: lines.length, lines };

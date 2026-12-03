@@ -79,6 +79,10 @@ You can also run `node bin/archify.mjs start "/path/to/project" [--ir architectu
 
 ## Agent entry and investigation
 
+Large reports can exceed the inline source budget. The error reports how many
+files were selected. Narrow the `include` patterns in the analysis `--config`
+file and retry. The workbench keeps the previous successful result.
+
 Code Analysis is independent of native diagrams, explainers and stories. Ordinary diagram requests use `finalize` and deliver the diagram alone. For architecture health, coupling, cycles, configured layers, large files, complexity or refactoring orientation, prepare the standalone investigation directly:
 
 ```sh

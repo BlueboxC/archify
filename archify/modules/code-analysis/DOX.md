@@ -8,6 +8,8 @@ Own this package's schemas, extraction adapters, module graphs, rules, imported 
 
 # Local Contracts
 
+- Bound estimated escaped inline source before splitting it into report snippets. Report the selected file count and configuration guidance when the scope is too large. Preserve the previous successful workbench result and distinguish a worker signal or heap failure from a structured analysis error.
+
 - Preserve this package's own version and MIT license plus vendor notices; bundling in a stable Skill does not make its development version a separate stable release.
 - prepare writes a captured investigation and exits. serve/start is an explicitly requested loopback workbench; origin/token checks fix repository and output scope server-side. Failed analysis preserves the last successful result and authored input diagram.
 - Validate intermediate schemas and agreement between captured facts, graph ownership and aggregates. Keep working-tree captures, pinned PR sides and authored diagram evidence distinct; missing adapters or coverage remain explicit.
