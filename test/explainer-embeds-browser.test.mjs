@@ -142,7 +142,15 @@ async function hostedPreset(artifact,dir){
   // Enter the hosted frame as a reader would. Chrome 158 keeps child focus
   // on body when DevTools calls .focus() before the host enters that frame.
   await keyboardActivate(browser,'[data-close-diagram]','Tab');
-  assert.equal(await pageValue(browser,`document.activeElement.matches('#diagram-dialog iframe')`),true,'Tab enters the native Viewer from the dialog close button');
+  // Chrome can complete the cross-frame focus transfer after dispatching Tab.
+  const viewerHasFocus=()=>pageValue(browser,`document.activeElement.matches('#diagram-dialog iframe')`);
+  const focusDeadline=performance.now()+1000;
+  let enteredViewer=await viewerHasFocus();
+  while(!enteredViewer&&performance.now()<focusDeadline){
+   await new Promise(resolve=>setTimeout(resolve,16));
+   enteredViewer=await viewerHasFocus();
+  }
+  assert.equal(enteredViewer,true,'Tab enters the native Viewer from the dialog close button');
   const attached=await browser.cdp.send('Target.attachToTarget',{targetId:viewer.targetId,flatten:true});
   try {
    const lens=await browser.cdp.send('Runtime.evaluate',{expression:`(()=>{document.querySelector('#btn-semantic-lens').click();return {title:document.querySelector('#semantic-lens-title').textContent,instruction:document.querySelector('.semantic-lens-instruction').textContent,backendKind:document.querySelector('.semantic-lens-kind[data-kind="backend"]')?.textContent||''};})()`,returnByValue:true},attached.sessionId);
