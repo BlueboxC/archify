@@ -1008,3 +1008,31 @@ test('class: quoted parameter literals preserve commas and spacing verbatim', as
   );
   assert.ok(memberLines.some((line) => line.trim() === 'second: int'), memberLines.join('\n'));
 });
+
+test('class: wrapped method parameters retain authored whitespace in the SVG', async () => {
+  const fixtures = [
+    'value: Literal["a,  b"]',
+    'value: Literal["abcdefghijkl,  mnopqrstuvwxyz"]',
+    'value: Literal["abcdefghijkl,\t\tmnopqrstuvwxyz"]',
+    'first: Alphabet,  second: Beta,  third: Gamma',
+  ];
+  for (const width of [180, 196, 220]) {
+    for (const parameters of fixtures) {
+      const result = await render({
+        schema_version: 1,
+        diagram_type: 'class',
+        meta: { title: 'Method parameter whitespace' },
+        types: [{
+          id: 'parser', label: 'Parser', kind: 'class', width, row: 0, col: 0,
+          methods: [{ name: 'parse', parameters, returns: 'Result' }],
+        }],
+      });
+      assert.equal(result.status, 0, result.stderr);
+      const rows = [...result.svg.matchAll(/<text\b[^>]*data-class-member="methods"[^>]*>([\s\S]*?)<\/text>/g)];
+      assert.ok(rows.some(([tag]) => tag.includes('data-class-continuation')), `Expected wrapping at ${width}px`);
+      const rendered = rows.map(([, line]) => line.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"')).join('');
+      assert.ok(rendered.includes(`parse(${parameters})`), `${width}px: ${JSON.stringify(rendered)}`);
+      assert.ok(rows.some(([tag]) => tag.includes('white-space: pre')), 'The SVG preserves whitespace when displayed');
+    }
+  }
+});

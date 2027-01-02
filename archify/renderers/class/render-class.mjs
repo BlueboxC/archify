@@ -179,22 +179,23 @@ function compileClass(cd, { template, sourceEvidence, discoverFixes = true, cell
   // longer than a whole line is split at grapheme boundaries, never dropped.
   const PARAMETER_INDENT = 4;
 
-  function fillLines(pieces, limit, firstIndent, indent) {
+  function fillLines(pieces, limit, firstIndent, indent, preserveWhitespace = false) {
     const lines = [];
     let current = '';
+    const lineText = (text) => preserveWhitespace ? text : text.trimEnd();
     const room = () => limit - (lines.length ? indent : firstIndent);
     const push = (text) => lines.push({ text, indent: lines.length ? indent : firstIndent });
     // Keep whole parameters when they fit. Within oversized pieces, prefer
     // annotation and generic boundaries, keeping a visibility prefix attached.
-    const tokens = pieces.flatMap((piece, index) => textUnits(piece.trimEnd()) <= limit - (index ? indent : firstIndent)
+    const tokens = pieces.flatMap((piece, index) => textUnits(lineText(piece)) <= limit - (index ? indent : firstIndent)
       ? [piece] : piece.split(/(?<!^[+#~-] )(?<=[\s:,\[])(?=\S)/u));
     for (const piece of tokens) {
-      if (textUnits((current + piece).trimEnd()) <= room()) {
+      if (textUnits(lineText(current + piece)) <= room()) {
         current += piece;
         continue;
       }
-      if (current) push(current.trimEnd());
-      current = piece.trimStart();
+      if (current) push(lineText(current));
+      current = preserveWhitespace ? piece : piece.trimStart();
       if (textUnits(current) > room()) {
         const ascii = !/[^\x20-\x7e]/.test(current);
         const chunks = ascii ? current
@@ -219,7 +220,7 @@ function compileClass(cd, { template, sourceEvidence, discoverFixes = true, cell
         }
       }
     }
-    if (current) push(current.trimEnd());
+    if (current) push(lineText(current));
     return lines;
   }
 
@@ -289,7 +290,7 @@ function compileClass(cd, { template, sourceEvidence, discoverFixes = true, cell
     const tail = text.slice(close);
     return [
       ...fillLines([head], limit, 0, CONTINUATION_INDENT),
-      ...fillLines(parameters, limit, PARAMETER_INDENT, PARAMETER_INDENT),
+      ...fillLines(parameters, limit, PARAMETER_INDENT, PARAMETER_INDENT, true),
       ...fillLines([tail], limit, CONTINUATION_INDENT, CONTINUATION_INDENT),
     ];
   }
@@ -1989,6 +1990,7 @@ function compileClass(cd, { template, sourceEvidence, discoverFixes = true, cell
         const style = [
           member.static ? 'text-decoration: underline' : '',
           member.abstract ? 'font-style: italic' : '',
+          compartment.kind === 'methods' && /\s{2}|\t/.test(member.parameters || '') ? 'white-space: pre' : '',
         ].filter(Boolean).join('; ');
         const styleAttr = style ? ` style="${style}"` : '';
         const rowTop = top + layout.compartmentPad + line * layout.rowH;
